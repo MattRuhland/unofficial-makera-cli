@@ -14,7 +14,7 @@ from makera_cli.link import PORT, discover
 from makera_cli.motion import (OUTPUTS, PARK, POSITION_NOTE, WARNINGS, plan, soft_limits,
                                wait_cycle, wait_idle)
 from makera_cli.protocol import (Session, parse_active_wcs, parse_config, parse_diag, parse_limits,
-                                 parse_ls, parse_wcs, path_arg)
+                                 parse_ls, parse_wcs, path_arg, sync_clock)
 from makera_cli.transfer import download, upload
 
 READ_STATES = ("Idle", "Sleep", "Alarm")
@@ -184,6 +184,8 @@ def build_parser():
     p.add_argument("files", nargs="+")
     p.add_argument("--dir", default="/sd/gcodes")
     p.add_argument("--prefix", default="", help="prepended to each remote file name")
+    p.add_argument("--no-clock", action="store_true",
+                   help="do not set the machine's clock first (it dates the files)")
     p = sub.add_parser("snapshot", help="save one camera frame as JPEG")
     p.add_argument("out", nargs="?", default="makera-snapshot.jpg")
     p.add_argument("--resolution", type=int, choices=sorted(RESOLUTIONS),
@@ -319,6 +321,18 @@ def run(a):
                 md5 = hashlib.md5(f.read()).hexdigest()
             print("%s -> %s  (%d bytes, md5 %s)" % (a.remote, local, n, md5))
         elif a.cmd == "upload":
+            if not a.no_clock:
+                try:
+                    before, target = sync_clock(sess)
+                except MakeraError as e:
+                    print("warning: %s. Files will carry the machine's dates." % e, file=sys.stderr)
+                else:
+                    if target is None:
+                        print("clock: machine time is correct")
+                    else:
+                        print("clock: machine time was %s, set to %s"
+                              % (time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(before)),
+                                 time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(target))))
             for f in a.files:
                 upload(sess.link, f, a.dir, a.prefix)
     finally:

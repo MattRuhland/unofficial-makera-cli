@@ -198,7 +198,7 @@ Z           600       600       2000
 
 #### `ls [DIR]`
 
-Lists a directory. The default is `/sd/gcodes`. Directories come first and show `<dir>`. Dates are as the machine reports them. A machine with an unset clock stamps uploads as 1980-01-01.
+Lists a directory. The default is `/sd/gcodes`. Directories come first and show `<dir>`. Dates are as the machine reports them. The machine's clock starts from zero at power-on, so a file written before anything sets the clock is dated 1980-01-01 or soon after. `upload` sets the clock first.
 
 ```console
 $ makera ls
@@ -206,11 +206,13 @@ $ makera ls
     837428  20260914171848  part-T1.cnc
 ```
 
-#### `upload FILE... [--dir DIR] [--prefix PREFIX]`
+#### `upload FILE... [--dir DIR] [--prefix PREFIX] [--no-clock]`
 
 Uploads one or more files to `/sd/gcodes` (or `--dir`). `--prefix` is added to each remote name, which helps keep jobs apart. An upload overwrites a file with the same name without asking. The CLI requires the machine's own `upload success` message before it reports a file as sent.
 
 The Z1 answers `md5sum` with a fixed placeholder value, so compare sizes with `makera ls` to check an upload.
+
+Before the first file, `upload` asks the machine for its time and sets it to your computer's local time if the two differ by more than 10 s. The community controller does the same on connect. The machine dates each file from this clock. `--no-clock` skips the step. If the machine does not answer, the upload goes ahead with a warning.
 
 #### `download REMOTE [LOCAL]`
 

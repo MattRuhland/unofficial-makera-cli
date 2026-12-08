@@ -13,6 +13,8 @@ All notable changes to this project are listed here. The format follows
 - `wcs` reports the active work coordinate system from `get wcs`, as `active`.
 - `probe-laser on|off`: the probe alignment laser (`M494.1` / `M494.2`).
 - `limits`: the feed limits the firmware is using now, from `M203.1` and `M203`.
+- `upload` sets the machine's clock to local time first when it is more than 10 s off, so new
+  files get real dates. The clock starts from zero at power-on. `--no-clock` skips it.
 
 ### Changed
 

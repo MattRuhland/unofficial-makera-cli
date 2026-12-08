@@ -8,12 +8,15 @@ Reply types, as the machine sends them:
 - ``version``, ``$#`` and general machine messages arrive as NORMAL_INFO fragments. They are
   joined into lines at each newline.
 - ``ls`` arrives as LOAD_INFO chunks and ends with LOAD_FINISH (or LOAD_ERROR).
+- ``time`` is answered with a ``time = <seconds>`` line. ``time <seconds>`` sets the clock
+  (``SimpleShell::time_command`` in MakeraInc/CarveraFirmware) and prints nothing.
 
 Commands go out as CTRL_MULTI frames with no trailing newline, matching Makera's own client.
 Formats follow the community Carvera controller (``Controller.parseBracketAngle``,
 ``parseBigParentheses``, ``parseWCSParameters`` and ``process_loaded_dir``).
 """
 
+import calendar
 import re
 import sys
 import time
@@ -245,3 +248,47 @@ def parse_config(text):
             parts = line.split(None, 1)
             conf[parts[0]] = parts[1].strip() if len(parts) > 1 else ""
     return conf
+
+
+CLOCK_TOLERANCE = 10  # seconds, the community controller's threshold
+
+
+def local_unix_time():
+    """Local wall-clock time as seconds since 1970, the value the machine's clock should hold.
+
+    The machine stamps files from its clock with no time zone, so it is given local time, as
+    the community controller does (``Utils.local_unix_time``).
+    """
+    return calendar.timegm(time.localtime())
+
+
+def parse_time(lines):
+    """The seconds in a ``time = <seconds>`` reply, or None."""
+    for line in lines:
+        m = re.match(r"\s*time\s*=\s*(-?\d+)\s*$", line)
+        if m:
+            return int(m.group(1))
+    return None
+
+
+def sync_clock(sess, tolerance=CLOCK_TOLERANCE, now=local_unix_time):
+    """Set the machine's clock if it is more than ``tolerance`` seconds off.
+
+    The clock starts from 0 at power-on, so files written before it is set get dates in
+    1980. The community controller sets it on connect the same way. Returns (machine time
+    before, value set or None). Raises MakeraError if the machine does not report its time,
+    or still reports a wrong time after it is set.
+    """
+    sess.command("time")
+    before = parse_time(sess.lines(quiet=0.5, timeout=3.0))
+    if before is None:
+        raise MakeraError("the machine did not answer the time query")
+    target = now()
+    if abs(before - target) <= tolerance:
+        return before, None
+    sess.command("time %d" % target)
+    sess.command("time")
+    after = parse_time(sess.lines(quiet=0.5, timeout=3.0))
+    if after is None or abs(after - now()) > tolerance:
+        raise MakeraError("the machine's clock did not take the new time (it reports %s)" % after)
+    return before, target
